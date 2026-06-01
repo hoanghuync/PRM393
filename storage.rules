@@ -2,13 +2,19 @@
 service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() { return request.auth != null; }
+    function userDoc() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)); }
+    function isAdmin() { return signedIn() && userDoc().data.role in ['admin', 'staff']; }
     match /menu_items/{fileName} {
       allow read: if true;
-      allow write: if signedIn();
+      allow write: if isAdmin() &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
     }
     match /avatars/{userId}/{fileName} {
       allow read: if true;
-      allow write: if signedIn() && request.auth.uid == userId;
+      allow write: if signedIn() && request.auth.uid == userId &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
     }
   }
 }
