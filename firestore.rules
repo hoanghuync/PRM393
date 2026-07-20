@@ -7,8 +7,14 @@ service cloud.firestore {
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
 
     match /users/{uid} {
-      allow read, update: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) || isAdmin();
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if
+        (isOwner(uid) && request.resource.data.role == 'customer') || isAdmin();
+      allow update: if isAdmin() ||
+        (isOwner(uid) &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['fullName', 'phone', 'avatarUrl', 'updatedAt']));
       match /favorites/{itemId} { allow read, write: if isOwner(uid); }
       match /cart/{cartItemId} { allow read, write: if isOwner(uid); }
     }
@@ -21,7 +27,12 @@ service cloud.firestore {
     match /bookings/{id} {
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
       allow read: if isAdmin() || resource.data.userId == request.auth.uid;
-      allow update: if isAdmin() || (resource.data.userId == request.auth.uid && resource.data.status in ['pending', 'confirmed']);
+      allow update: if isAdmin() ||
+        (resource.data.userId == request.auth.uid &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.status == 'cancelled' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAt']));
       allow delete: if false;
     }
 
@@ -34,7 +45,8 @@ service cloud.firestore {
 
     match /reviews/{id} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAdmin() ||
+        (signedIn() && request.resource.data.userId == request.auth.uid);
       allow update, delete: if isAdmin();
     }
   }

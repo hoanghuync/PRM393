@@ -53,12 +53,36 @@ firebase deploy --only firestore:rules,storage
 flutter run
 ```
 
-## Demo Login
+### Windows: system drive is full
 
-The current build includes mock state so the UI can run immediately:
+Flutter writes compiler files to the Windows temporary directory, which is
+normally on drive `C:`. If it fails with `OS Error: There is not enough space
+on the disk (errno = 112)`, free some space on `C:` or run Flutter through the
+included PowerShell wrapper. The wrapper keeps temporary compiler files in the
+project's ignored `.flutter_tmp` directory instead:
 
-- Tap normal login to enter Customer mode.
-- Tap `Vao che do Admin demo` to enter Admin mode.
+```powershell
+.\tool\flutter_with_local_temp.ps1 pub get
+.\tool\flutter_with_local_temp.ps1 run -d chrome
+```
+
+The wrapper accepts normal Flutter arguments, for example:
+
+```powershell
+.\tool\flutter_with_local_temp.ps1 analyze
+.\tool\flutter_with_local_temp.ps1 test
+```
+
+## Authentication and Data Source
+
+The runtime app uses Firebase as its primary data source:
+
+- Firebase Authentication handles email/password registration and sign-in.
+- The signed-in user's role comes from `users/{uid}` in Firestore.
+- Firestore snapshot streams keep menu items, promotions, tables, bookings,
+  orders, reviews, favorites, and cart data synchronized in real time.
+- Firebase Storage stores customer avatars and menu-item images.
+- Mock data is loaded only by tests that create `AppState(useFirebase: false)`.
 
 To create a real admin account:
 
@@ -100,11 +124,20 @@ Mock data lives in:
 
 - `lib/core/constants/mock_data.dart`
 
-Firebase seed helper lives in:
+Firebase seed helpers live in:
 
 - `lib/services/firebase_service.dart`
 
-Call `FirebaseService().seedData(...)` with mock categories, menu items, and tables when you want to push demo data to Firestore.
+After signing in as an admin, call `AppState.seedDemoData()` once from a
+temporary development action to populate categories, menu items, promotions,
+tables, and reviews. Remove the temporary action after seeding to avoid
+accidental production writes.
+
+Deploy the repository rules before using the app:
+
+```bash
+firebase deploy --only firestore:rules,storage
+```
 
 ## Main Structure
 
@@ -131,7 +164,9 @@ lib/
 ## Verification
 
 ```bash
-flutter analyze
+dart analyze lib test
+flutter test test/widget_test.dart
 ```
 
-At handoff, `flutter analyze` passes with no issues.
+The analyzer exits successfully with no errors or warnings. The widget and
+business-rule test suite passes.
